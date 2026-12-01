@@ -40,6 +40,15 @@ configuration:
         tertiary: "#a89985"
         highlight: rgba(185, 170, 145, 0.05)
         textHighlight: "#9e8a5f33"
+  links:
+    markdownLinkResolution: shortest
+  contentIndex:
+    enableSiteMap: true
+    enableRSS: true
+    rssLimit: 20
+    rssFullHtml: true
+    rssSlug: rss
+    includeEmptyFiles: false
 plugins:
   - source: "@quartz-community/note-properties"
     enabled: true
@@ -75,11 +84,6 @@ plugins:
   - source: "@quartz-community/table-of-contents"
     enabled: true
     order: 50
-  - source: "@quartz-community/crawl-links"
-    enabled: true
-    options:
-      markdownLinkResolution: shortest
-    order: 60
   - source: "@quartz-community/description"
     enabled: true
     order: 70
@@ -101,21 +105,10 @@ plugins:
   - source: "@quartz-community/roam"
     enabled: false
     order: 112
-  - source: "@quartz-community/remove-draft"
-    enabled: true
   - source: "@quartz-community/explicit-publish"
     enabled: true
   - source: "@quartz-community/alias-redirects"
     enabled: true
-  - source: "@quartz-community/content-index"
-    enabled: true
-    options:
-      enableSiteMap: true
-      enableRSS: true
-      rssLimit: 20
-      rssFullHtml: true
-      rssSlug: rss
-      includeEmptyFiles: false
   - source: "@quartz-community/favicon"
     enabled: true
   - source: "@quartz-community/og-image"
