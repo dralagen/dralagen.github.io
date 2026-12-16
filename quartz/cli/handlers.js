@@ -18,6 +18,8 @@ import { Mutex } from "async-mutex"
 import { CreateArgv } from "./args.js"
 import { describeQuartzCheckout } from "./compat.js"
 import { git } from "./subprocess.js"
+import { prestartWorkerPool } from "./build-threads.js"
+import { availableParallelism } from "os"
 import { globby } from "globby"
 import {
   exitIfCancel,
@@ -435,6 +437,12 @@ export async function handleBuild(argv) {
       await cleanupBuild()
     }
 
+    // the first build's worker threads start loading the config and plugins now, alongside the
+    // main thread (the build claims them; on failure it starts its own)
+    const prestart = cleanupBuild
+      ? undefined
+      : prestartWorkerPool(argv.directory, argv.concurrency, availableParallelism()).catch(() => {})
+
     const result = await ctx.rebuild().catch((err) => {
       console.error(
         `${styleText("red", "Failed to build Quartz.")} Check for syntax errors in your configuration or plugins.`,
@@ -462,6 +470,7 @@ export async function handleBuild(argv) {
     const { default: buildQuartz } = await import(`../../${cacheFile}?update=${randomUUID()}`)
     // ^ this import is relative, so base "cacheFile" path can't be used
 
+    await prestart
     cleanupBuild = await buildQuartz(argv, buildMutex, clientRefresh)
     clientRefresh()
   }
@@ -779,6 +788,14 @@ export async function handleRestore(argv) {
   await popContentFolder(contentFolder)
 }
 
+async function isSymlink(fp) {
+  try {
+    return (await fs.promises.lstat(fp)).isSymbolicLink()
+  } catch {
+    return false
+  }
+}
+
 /**
  * Handles `npx quartz sync`
  * @param {*} argv arguments for `sync`
@@ -818,7 +835,12 @@ export async function handleSync(argv) {
     }
   }
 
-  await stashContentFolder(contentFolder)
+  // A content folder that links elsewhere (an Obsidian vault) is set aside while pulling and put
+  // back afterwards: the pull writes the committed notes in its place. A real folder stays, so
+  // the notes the pull brings in (from another computer) are kept; `git pull --autostash` keeps
+  // uncommitted changes.
+  const setAside = await isSymlink(contentFolder)
+  if (setAside) await stashContentFolder(contentFolder)
 
   if (argv.pull) {
     console.log(
@@ -831,12 +853,12 @@ export async function handleSync(argv) {
         styleText("red", "An error occurred while pulling updates from your repository.") +
           "\nCheck your network connection and git credentials.",
       )
-      await popContentFolder(contentFolder)
+      if (setAside) await popContentFolder(contentFolder)
       return
     }
   }
 
-  await popContentFolder(contentFolder)
+  if (setAside) await popContentFolder(contentFolder)
   if (argv.push) {
     console.log("Pushing your changes")
     const currentBranch = execSync("git rev-parse --abbrev-ref HEAD").toString().trim()
